@@ -34,7 +34,7 @@ The skill starts from one fact most AIs miss: LinkedIn serves a different layout
 
 - 🏢 **Current employer from any profile** — all three top-card layouts, plus an API fallback
 - 📚 **Whole profiles and feeds, provably read** — every details page, all three activity tabs, interests lists
-- 💼 **Jobs data, rendered or not** — stable job-card anchors, plus descriptions, websites and open roles
+- 💼 **Jobs data, rendered or not** — stable job-card anchors, plus descriptions, company websites and apply links
 - 💬 **A person's comments, linked exactly** — the post and the direct link to each comment
 - 🤝 **Who you know at a firm** — mutual connections and 2nd-degree staff, past and present
 - 🔌 **A straight answer on LinkedIn connectors** — what exists today, and the two routes that work
