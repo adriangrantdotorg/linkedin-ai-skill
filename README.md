@@ -32,11 +32,11 @@ The skill starts from one fact most AIs miss: LinkedIn serves a different layout
 
 ![The same request with and without the skill: without it, the AI writes a class selector that breaks on reload and needs four tries; with it, the AI checks all three variants and gets it right on the first try](docs/media/with-vs-without-skill.svg)
 
-- 🏢 **Current employer from any profile** — all three top-card layouts, plus an API fallback
+- 🏢 **Current employer from any profile** — all three top-card layouts, plus LinkedIn's own work-history data
 - 📚 **Whole profiles and feeds, provably read** — every details page, all three activity tabs, interests lists
 - 💼 **Jobs data, rendered or not** — stable job-card anchors, plus descriptions, company websites and apply links
 - 💬 **A person's comments, linked exactly** — the post and the direct link to each comment
-- 🤝 **Who you know at a firm** — mutual connections and 2nd-degree staff, past and present
+- 🤝 **Who you know at a firm** — 2nd-degree staff past and present, plus its jobs and people searches
 - 🔌 **A straight answer on LinkedIn connectors** — what exists today, and the two routes that work
 - 🔗 **Link checks that don't cry wolf** — a 403 or 999 from LinkedIn isn't a dead link
 
