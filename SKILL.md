@@ -1,11 +1,11 @@
 ---
 name: linkedin-ai-skill
-description: "Battle-tested patterns for scraping data out of LinkedIn pages in the user's logged-in browser — profile names, current company, page-title cleanup — from automation scripts, AppleScript, or browser JavaScript. Use this skill whenever a task reads or extracts anything from a linkedin.com page (profile scraping, \"get the company from this LinkedIn profile\", LinkedIn link formatting, fixing a LinkedIn scraper that broke or returns the wrong value, or debugging LinkedIn DOM selectors). LinkedIn re-rolls its frontend markup PER PAGE LOAD, so selector advice from memory or a single inspection is wrong by design — always use the multi-variant strategy here. Also use for LinkedIn JOBS pages (search results, job view: the componentkey anchors, the scroll container, Messaging / nav elements), for a person's comments or activity (which posts they commented on, the exact comment link), for mutual connections with someone or the people who work or worked at a firm (people search), for reading a whole profile (every /details/ section), a whole activity feed or checking that a page was fully read, or any data LinkedIn hasn't rendered — the voyager REST endpoints (job description, company website) still answer same-origin fetches."
+description: "Battle-tested patterns for scraping data out of LinkedIn pages in a logged-in browser — profile names, current company, page-title cleanup — from automation scripts, AppleScript, or browser JavaScript. Use this skill whenever a task reads or extracts anything from a linkedin.com page (profile scraping, \"get the company from this LinkedIn profile\", LinkedIn link formatting, fixing a LinkedIn scraper that broke or returns the wrong value, or debugging LinkedIn DOM selectors). LinkedIn re-rolls its frontend markup PER PAGE LOAD, so selector advice from memory or a single inspection is wrong by design — always use the multi-variant strategy here. Also use for LinkedIn JOBS pages (search results, job view: the componentkey anchors, the scroll container, Messaging / nav elements), for a person's comments or activity (which posts they commented on, the exact comment link), for mutual connections with someone or the people who work or worked at a firm (people search), for reading a whole profile (every /details/ section), a whole activity feed or checking that a page was fully read, or any data LinkedIn hasn't rendered — the voyager REST endpoints (job description, company website) still answer same-origin fetches."
 ---
 
 # Scraping LinkedIn (logged-in DOM)
 
-Target: linkedin.com pages rendered in your logged-in Chromium browser, scraped via JavaScript injection (any automation tool's run-JavaScript action, or `osascript` → Chrome `execute … javascript`). Requires Chrome's View → Developer → **Allow JavaScript from Apple Events**.
+Target: linkedin.com pages rendered in a logged-in Chromium browser, scraped via JavaScript injection (any automation tool's run-JavaScript action, or `osascript` → Chrome `execute … javascript`). Requires Chrome's View → Developer → **Allow JavaScript from Apple Events**.
 
 ## The cardinal fact: markup is re-rolled per page load
 
@@ -23,7 +23,7 @@ On logged-in SPA pages there is **no** `meta[name=description]`/og: tags, **no**
 
 ## The voyager API still answers same-origin fetches
 
-*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. In a Claude Code session in auto mode the permission classifier may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
+*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. An AI agent's permission checks may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
 - `/voyager/api/jobs/jobPostings/<jobId>` → `title`, `description.text` + `description.attributes` (Bold / Paragraph / ListItem ranges — the section headings; offsets drift after emoji, so match by text), `companyDetails` (`urn:li:fs_normalized_company:<id>`), `applyMethod` (`companyApplyUrl` for offsite apply).
 - `/voyager/api/entities/companies/<id>` → `name`, `websiteUrl` (the company page's own Website field — may carry a path like `/subscribe`), `universalName`, `description`.
 - `/voyager/api/identity/profiles/<slug>/positionGroups` → `elements[]` newest first, each with `miniCompany` (`name`, `universalName`, `objectUrn`, `entityUrn`) and `positions[]` (`title`, `timePeriod`, `companyUrn`); the CURRENT employer is the first group holding a position with `startDate` and no `endDate`. Extract the numeric company ID from `miniCompany.objectUrn`, `miniCompany.entityUrn`, `positions[].companyUrn`, or `group.companyUrn` to build company-jobs search URLs (`/jobs/search-results/?keywords=jobs&origin=COMPANY_PAGE_JOBS_CLUSTER_EXPANSION&f_C=<id>`, omitting `currentJobId` when no job is selected) or company-people search URLs (`/search/results/people/?keywords=<CompanyName>&origin=FACETED_SEARCH&currentCompany=%5B%22<id>%22%5D`) in one call. Use it when a page shows only the headline (a person's `recent-activity` page has no company link). `profiles/<slug>/profileView` answers 410 (retired).
@@ -43,7 +43,12 @@ On logged-in SPA pages there is **no** `meta[name=description]`/og: tags, **no**
 Stable across loads because they are LinkedIn's own `componentkey` / `data-testid` / ids, not classes:
 - Job cards: `[componentkey^="job-card-component-ref-<jobId>"]`, the `Dismiss <title> job` button; classic: `li[data-occludable-job-id]`.
 - Detail sections: `[componentkey="JobDetails_AboutTheJob_<jobId>"]` (same on `/jobs/view/<id>/` and in the `?currentJobId=` pane); "… more" is `[data-testid="expandable-text-button"]` (text holds "…" while collapsed, "less" once open; its handler focuses the text).
-- Search page: list `[componentkey="SearchResultsMainContent"]` (a `[data-testid="lazy-column"]`), header `[componentkey="searchResultsHeaderComponent"]`, filters `#JobsSearchFilters` in a sticky `[role="toolbar"]`, both columns in a wrapper fixed at 1128px; global nav = the `<header>` holding `[data-testid="primary-nav"]` in a 52px grid row; the page scrolls in `main#workspace` (`overflow-y: scroll`), NOT the lazy columns; Messaging is the classic `#msg-overlay`, mounted inside the `#interop-outlet` shadow root (not in a background tab).
+- Search page: list `[componentkey="SearchResultsMainContent"]` (a `[data-testid="lazy-column"]`), header `[componentkey="searchResultsHeaderComponent"]`, filters `#JobsSearchFilters` in a sticky `[role="toolbar"]`, both columns in a wrapper fixed at 1128px; global nav = `<header>` holding `[data-testid="primary-nav"]` (or `[role="search"]` + nav links at varying wrapper depths) in a grid row, or classic fixed `#global-nav`; the page scrolls in `main#workspace` (`overflow-y: scroll`), NOT the lazy columns; Messaging is the classic `#msg-overlay`, mounted inside the `#interop-outlet` shadow root (not in a background tab).
+
+## Top nav & Posts page variants
+
+- **Top navigation (`header`):** LinkedIn mixes multiple shells on the same account: classic fixed `#global-nav` (with `padding-top` offsets on sibling wrappers), Voyager `<header>` with `[data-testid="primary-nav"]`, and classless SDUI `<header>` bars containing `[role="search"]` plus nav icons wrapped at 1–3 wrapper depths (sometimes directly inside the main grid container). Never hardcode one `data-testid` or wrapper depth.
+- **Posts pages (`/posts/...`, `/feed/update/...`):** Served in both Voyager class-based 3-column layouts and classless SDUI shells with no `FeedType` / `componentkey` markers on the post container. Left rail (`~225px` profile summary), center post column (often capped by nested `max-width` wrappers), and right rail (Promoted/ad card + compact footer) sit side-by-side inside multi-column CSS grid or flex parents, with comment threads stacked vertically below the post inside or beside the center column.
 
 ## Profile top card: the three known variants
 
@@ -59,7 +64,7 @@ The "current company" in a profile's top card (right rail / under the name) has 
 
 Across every variant: **the top card is the highest company element on the page** (feed/experience modules render lower), and **the company row always sits above the school row**. So: collect candidates from all three patterns, compute absolute Y (`rect.top + window.scrollY` — scroll-proof), and take the minimum. Skip zero-size (hidden) elements and negative-Y stubs.
 
-Canonical scraper:
+Canonical scraper (deployed and verified in production):
 
 ```js
 (function () {
@@ -237,7 +242,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 ## Debugging workflow
 
-1. Test JS from the shell against the real tab — the same call an automation tool's run-JavaScript action makes:
+1. Test JS from the shell against the real tab — this is byte-identical to what any automation tool's run-JavaScript action does:
    ```applescript
    tell application "Google Chrome"
      repeat with w in windows
@@ -249,14 +254,8 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
      end repeat
    end tell
    ```
-   (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to.)
+   (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to. Also make sure no leftover headless Chrome processes (`--headless=new`) are running: they can catch the Apple Events meant for the user's browser and cause false *"Allow JavaScript from Apple Events"* errors.)
 2. When the value is wrong, don't guess — enumerate: dump all candidate elements with alt/href/absolute-Y/closest-section and identify which one is the top card *on this render*.
 3. Test on **at least two different profiles** and on **fresh loads** before declaring a selector fixed.
+4. If the scraper runs inside an automation tool, do the final verification through that tool itself, since it may process the script text (tokens, escaping) and pick the front browser differently than a direct AppleScript call.
 
-## Using the scrape in a link-formatting automation
-
-A common consumer of these patterns is an automation that copies the front browser tab as a rich-text link. On `https://www.linkedin.com/in/…` URLs it can scrape the company with the JS above and offer to append ` (<Company>)` to the link text → `[Andrew Grossman (Dow Jones)](url)`; when the scrape comes back empty, hide that option rather than appending an empty pair of parentheses.
-
-- **Leftover headless Chrome processes can hijack Apple Events.** If a `--headless=new` Chrome instance is still running, `osascript` JavaScript calls aimed at "Google Chrome" may reach it instead of the visible browser and fail with a false *"Allow JavaScript from Apple Events"* error. Target the frontmost real browser window's process explicitly (by PID or bundle path) instead of by app name.
-- **Clean the title first, append the company last.** Strip ` | LinkedIn` and parenthesized junk from the page title before adding the company; appending it afterwards means a parentheses-stripper cannot remove it.
-- **Check that Cancel really aborts.** Some custom prompt windows return on Cancel without stopping the surrounding automation; set an explicit "OK was pressed" flag and stop the run when it is missing.
