@@ -37,7 +37,7 @@ The skill starts from one fact most AIs miss: LinkedIn serves a different layout
 - 💼 **Jobs data, rendered or not** — stable job-card anchors, plus descriptions, company websites and apply links
 - 💬 **A person's comments, linked exactly** — the post and the direct link to each comment
 - 🤝 **Who you know at a firm** — 2nd-degree staff past and present, plus its jobs and people searches
-- 🔌 **A straight answer on LinkedIn connectors** — what exists today, and the two routes that work
+- 🧱 **Posts pages and the top bar, in every shell** — classic, Voyager and classless layouts, no single test id trusted
 - 🔗 **Link checks that don't cry wolf** — a 403 or 999 from LinkedIn isn't a dead link
 
 ---
