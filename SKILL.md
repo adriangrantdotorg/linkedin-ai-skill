@@ -23,7 +23,7 @@ On logged-in SPA pages there is **no** `meta[name=description]`/og: tags, **no**
 
 ## The voyager API still answers same-origin fetches
 
-*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. An AI agent's permission checks may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
+*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. In a Claude Code session in auto mode the permission classifier may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
 - `/voyager/api/jobs/jobPostings/<jobId>` → `title`, `description.text` + `description.attributes` (Bold / Paragraph / ListItem ranges — the section headings; offsets drift after emoji, so match by text), `companyDetails` (`urn:li:fs_normalized_company:<id>`), `applyMethod` (`companyApplyUrl` for offsite apply).
 - `/voyager/api/entities/companies/<id>` → `name`, `websiteUrl` (the company page's own Website field — may carry a path like `/subscribe`), `universalName`, `description`.
 - `/voyager/api/identity/profiles/<slug>/positionGroups` → `elements[]` newest first, each with `miniCompany` (`name`, `universalName`, `objectUrn`, `entityUrn`) and `positions[]` (`title`, `timePeriod`, `companyUrn`); the CURRENT employer is the first group holding a position with `startDate` and no `endDate`. Extract the numeric company ID from `miniCompany.objectUrn`, `miniCompany.entityUrn`, `positions[].companyUrn`, or `group.companyUrn` to build company-jobs search URLs (`/jobs/search-results/?keywords=jobs&origin=COMPANY_PAGE_JOBS_CLUSTER_EXPANSION&f_C=<id>`, omitting `currentJobId` when no job is selected) or company-people search URLs (`/search/results/people/?keywords=<CompanyName>&origin=FACETED_SEARCH&currentCompany=%5B%22<id>%22%5D`) in one call. Use it when a page shows only the headline (a person's `recent-activity` page has no company link). `profiles/<slug>/profileView` answers 410 (retired).
@@ -50,6 +50,12 @@ Stable across loads because they are LinkedIn's own `componentkey` / `data-testi
 - **Top navigation (`header`):** LinkedIn mixes multiple shells on the same account: classic fixed `#global-nav` (with `padding-top` offsets on sibling wrappers), Voyager `<header>` with `[data-testid="primary-nav"]`, and classless SDUI `<header>` bars containing `[role="search"]` plus nav icons wrapped at 1–3 wrapper depths (sometimes directly inside the main grid container). Never hardcode one `data-testid` or wrapper depth.
 - **Posts pages (`/posts/...`, `/feed/update/...`):** Served in both Voyager class-based 3-column layouts and classless SDUI shells with no `FeedType` / `componentkey` markers on the post container. Left rail (`~225px` profile summary), center post column (often capped by nested `max-width` wrappers), and right rail (Promoted/ad card + compact footer) sit side-by-side inside multi-column CSS grid or flex parents, with comment threads stacked vertically below the post inside or beside the center column.
 
+## Messaging pages (`/messaging/`)
+
+- **Outer shell & missing wrapper class:** LinkedIn places `#messaging` directly on the **outer** `.scaffold-layout.scaffold-layout--has-list-detail.scaffold-layout--reflow` container above `.scaffold-layout__inner` and `.scaffold-layout__row`, and no longer renders `.msg-conversations-container` or `.msg-messaging-container` (`0` matches live). Anchor inside `.msg-thread` or `ul.msg-conversations-container__conversations-list` first before climbing up to `.scaffold-layout__row` (which uses `.scaffold-layout__content--list-detail-aside` with `grid-template-columns: minmax(0, 17fr) minmax(300px, 7fr)`).
+- **Columns & hashed `main`:** `.scaffold-layout__row` holds `main#main.<hashed>.scaffold-layout__list-detail.msg__list-detail` (note `.scaffold-layout__main` is hashed on live pages, while `.scaffold-layout__list-detail` stays unhashed) and `aside.scaffold-layout__aside` ("Page inboxes"). Inside `.scaffold-layout__list-detail-container`, `.scaffold-layout__list-detail-inner` flex-splits `div.scaffold-layout__list.msg__list` and `div.scaffold-layout__detail.msg__detail`, with `.msg .msg__list { width: 0 }` overridden only by `flex: 2` / `3` rules.
+- **Light-DOM vs Shadow-DOM `#msg-overlay`:** On current Messaging pages, `#interop-outlet` can be absent (`0` matches) while `aside#msg-overlay.msg-overlay-container` sits directly in the light DOM — always exclude `#msg-overlay` across both light DOM and shadow roots when styling or modifying page columns.
+
 ## Profile top card: the three known variants
 
 The "current company" in a profile's top card (right rail / under the name) has been observed in three markups — same URL, different loads:
@@ -64,7 +70,7 @@ The "current company" in a profile's top card (right rail / under the name) has 
 
 Across every variant: **the top card is the highest company element on the page** (feed/experience modules render lower), and **the company row always sits above the school row**. So: collect candidates from all three patterns, compute absolute Y (`rect.top + window.scrollY` — scroll-proof), and take the minimum. Skip zero-size (hidden) elements and negative-Y stubs.
 
-Canonical scraper (deployed and verified in production):
+Canonical scraper (verified on live pages):
 
 ```js
 (function () {
@@ -202,7 +208,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
      when the list's OWN overflow container scrolls, not the window (a partner's Companies tab: 10 → 21). Scroll every
      element whose `scrollHeight > clientHeight` and whose `overflowY` is auto or scroll, until the item count stops
      changing 4 checks in a row. Top Voices lines are followed by the sidebar's "More profiles for you": cut the text
-     at that line, or sidebar people read as the person's follows.
+     at that line, or sidebar people read as his follows.
   7. **Activity has three tabs; read all of them.** `recent-activity/all/` can say "Nothing to see for now" while
      Comments and Reactions hold a year of items (a hiring manager: no posts, 11 comments, 18 reactions). Each
      reaction card starts with "<Name> likes this"; read its author, age and first long line.
@@ -228,7 +234,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 ## "Can I connect Claude to LinkedIn?"
 
-- *Trigger:* the user asks for a LinkedIn connector or integration: Claude seeing their
+- *Trigger:* the user asks for a LinkedIn connector or integration like their other connectors: Claude seeing their
   new connections, messages, feed or notifications.
 - *Discrimination:* Claude's connector directory (`search_mcp_registry` "linkedin") lists one connector made by
   LinkedIn, **LinkedIn Hiring Pro** (`mcp.linkedin.com/mcp-hiring-pro`), which only drafts and posts a free job
@@ -242,7 +248,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 ## Debugging workflow
 
-1. Test JS from the shell against the real tab — this is byte-identical to what any automation tool's run-JavaScript action does:
+1. Test JS from the shell against the real tab — this is byte-identical to what an automation tool's run-JavaScript action does:
    ```applescript
    tell application "Google Chrome"
      repeat with w in windows
@@ -254,8 +260,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
      end repeat
    end tell
    ```
-   (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to. Also make sure no leftover headless Chrome processes (`--headless=new`) are running: they can catch the Apple Events meant for the user's browser and cause false *"Allow JavaScript from Apple Events"* errors.)
+   (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to.)
 2. When the value is wrong, don't guess — enumerate: dump all candidate elements with alt/href/absolute-Y/closest-section and identify which one is the top card *on this render*.
 3. Test on **at least two different profiles** and on **fresh loads** before declaring a selector fixed.
-4. If the scraper runs inside an automation tool, do the final verification through that tool itself, since it may process the script text (tokens, escaping) and pick the front browser differently than a direct AppleScript call.
 
