@@ -226,14 +226,16 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 - *Trigger:* a link check (a PDF's links, a letter's proof links) reaches a `linkedin.com` address.
 - *Discrimination:* plain `curl` gets 403 or 999 from LinkedIn, and a `/pulse/` article can answer "Just a moment…":
-  that is LinkedIn refusing scripts, not a dead page; a `/posts/` link often answers 200 signed out. A browser profile that is not signed in to LinkedIn gets the "Sign Up" wall even on a profile page; that is not a read either.
-- *Action:* open it in a browser signed in to LinkedIn, wait for the tab title (read it from the browser's tab list, since a
+  that is LinkedIn refusing scripts, not a dead page; a `/posts/` link often answers 200 signed out.
+- *Action:* open it in a browser signed in to LinkedIn, wait for the tab title (read it once the load finishes, since a
   script run during the load can fail with "navigated to a different domain"), and count it live when the title is
   the post or article's own; close the tab.
+  - A browser profile that is not signed in to LinkedIn gets the "Sign Up" wall on a `/in/<slug>/` page; that is not a
+  read, so sign in first. A profile address with and without its last "/" is one page: read it once and count both.
 
-## "Can I connect Claude to LinkedIn?"
+## "Can I connect an AI assistant to LinkedIn?"
 
-- *Trigger:* the user asks for a LinkedIn connector or integration like their other connectors: Claude seeing their
+- *Trigger:* the user asks for a LinkedIn connector or integration: an assistant seeing their
   new connections, messages, feed or notifications.
 - *Discrimination:* Claude's connector directory (`search_mcp_registry` "linkedin") lists one connector made by
   LinkedIn, **LinkedIn Hiring Pro** (`mcp.linkedin.com/mcp-hiring-pro`), which only drafts and posts a free job
@@ -241,13 +243,13 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
   account-automation tools (HeyReach, Postiv) that work without LinkedIn's approval and risk a ban. LinkedIn gives
   connection data only to partners it approves (third-party guides; not confirmed on LinkedIn's own pages). Re-check
   the registry before answering: this changes.
-- *Action:* answer that no connector reads the user's network, then give the two routes that work today: (1) a browser
-  signed in as the user (this skill; their Connections page sorted by "Recently added"); (2) their Data Export:
+- *Action:* answer that no connector reads the user's network, then give the two routes that work today: (1) a
+  browser signed in as the user (this skill; their Connections page sorted by "Recently added"); (2) LinkedIn's Data Export:
   `Connections.csv` has a `Connected On` column.
 
 ## Debugging workflow
 
-1. Test JS from the shell against the real tab — this is the same call an automation tool's run-JavaScript action makes in Chrome:
+1. Test JS from the shell against the real tab — this is the same call any automation tool's run-JavaScript action makes:
    ```applescript
    tell application "Google Chrome"
      repeat with w in windows
@@ -262,5 +264,5 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
    (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to.)
 2. When the value is wrong, don't guess — enumerate: dump all candidate elements with alt/href/absolute-Y/closest-section and identify which one is the top card *on this render*.
 3. Test on **at least two different profiles** and on **fresh loads** before declaring a selector fixed.
-4. If the scraper runs inside an automation tool, do the final verification through that tool itself, since it may process the script text and pick the front browser differently than the shell does.
+4. If the scraper runs inside an automation tool, do the final verification through that tool itself, since that exercises its own token processing and front-browser resolution.
 
