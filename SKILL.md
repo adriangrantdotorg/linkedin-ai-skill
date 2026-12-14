@@ -5,7 +5,7 @@ description: "Battle-tested patterns for scraping data out of LinkedIn pages in 
 
 # Scraping LinkedIn (logged-in DOM)
 
-Target: linkedin.com pages rendered in a logged-in Chromium browser, scraped via JavaScript injection (any automation tool's run-JavaScript action, or `osascript` → Chrome `execute … javascript`). Requires Chrome's View → Developer → **Allow JavaScript from Apple Events**.
+Target: linkedin.com pages rendered in your logged-in Chromium browser, scraped via JavaScript injection (any automation tool's run-JavaScript action, or `osascript` → Chrome `execute … javascript`). Requires Chrome's View → Developer → **Allow JavaScript from Apple Events**.
 
 ## The cardinal fact: markup is re-rolled per page load
 
@@ -23,7 +23,7 @@ On logged-in SPA pages there is **no** `meta[name=description]`/og: tags, **no**
 
 ## The voyager API still answers same-origin fetches
 
-*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. In a Claude Code session in auto mode the permission classifier may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
+*Trigger:* you need data the page hasn't rendered — a job description in a background tab (LinkedIn renders lazy sections only in a VISIBLE tab), a company's website, the bold headings of a posting. *Discrimination:* the embedded JSON blobs are gone (above); the REST endpoints are not. They need the viewer's session: same-origin `fetch` from the page or a content script, `credentials: "include"`, header `csrf-token` = the `JSESSIONID` cookie value without quotes, `accept: application/json`. Unofficial — every call may fail; cache results and fail soft. An AI agent's permission check may refuse such a `fetch` as website-access circumvention; then read the visible `/details/` pages instead ("Reading a whole profile" below). *Action:*
 - `/voyager/api/jobs/jobPostings/<jobId>` → `title`, `description.text` + `description.attributes` (Bold / Paragraph / ListItem ranges — the section headings; offsets drift after emoji, so match by text), `companyDetails` (`urn:li:fs_normalized_company:<id>`), `applyMethod` (`companyApplyUrl` for offsite apply).
 - `/voyager/api/entities/companies/<id>` → `name`, `websiteUrl` (the company page's own Website field — may carry a path like `/subscribe`), `universalName`, `description`.
 - `/voyager/api/identity/profiles/<slug>/positionGroups` → `elements[]` newest first, each with `miniCompany` (`name`, `universalName`, `objectUrn`, `entityUrn`) and `positions[]` (`title`, `timePeriod`, `companyUrn`); the CURRENT employer is the first group holding a position with `startDate` and no `endDate`. Extract the numeric company ID from `miniCompany.objectUrn`, `miniCompany.entityUrn`, `positions[].companyUrn`, or `group.companyUrn` to build company-jobs search URLs (`/jobs/search-results/?keywords=jobs&origin=COMPANY_PAGE_JOBS_CLUSTER_EXPANSION&f_C=<id>`, omitting `currentJobId` when no job is selected) or company-people search URLs (`/search/results/people/?keywords=<CompanyName>&origin=FACETED_SEARCH&currentCompany=%5B%22<id>%22%5D`) in one call. Use it when a page shows only the headline (a person's `recent-activity` page has no company link). `profiles/<slug>/profileView` answers 410 (retired).
@@ -70,7 +70,7 @@ The "current company" in a profile's top card (right rail / under the name) has 
 
 Across every variant: **the top card is the highest company element on the page** (feed/experience modules render lower), and **the company row always sits above the school row**. So: collect candidates from all three patterns, compute absolute Y (`rect.top + window.scrollY` — scroll-proof), and take the minimum. Skip zero-size (hidden) elements and negative-Y stubs.
 
-Canonical scraper (verified on live pages):
+Canonical scraper:
 
 ```js
 (function () {
@@ -126,10 +126,9 @@ Known edge: a profile whose top card lists only a school (no current employer) r
 - *Trigger:* you need the link behind "<person> commented 'LOI'" (their keyword replies to "comment X and I'll send you
   Y" posts), for a dossier or for any claim about what they asked for.
 - *Discrimination:* the comments activity page shows the comment text but no post URL in any `href`; a signed-in
-  same-origin `fetch` of `/feed/update/…` returns a page with no `og:` tags; and the Claude in Chrome JS tool blanks
-  results that hold query strings or keys like `author`, so return bare IDs and build the URLs outside the page.
+  same-origin `fetch` of `/feed/update/…` returns a page with no `og:` tags; and some browser-automation JS tools blank results that hold query strings or keys like `author`, so return bare IDs and build the URLs outside the page.
 - *Action:*
-  1. Open `https://www.linkedin.com/in/<slug>/recent-activity/comments/` in a Claude in Chrome tab and scroll to the
+  1. Open `https://www.linkedin.com/in/<slug>/recent-activity/comments/` in a browser tab you can run JavaScript in and scroll to the
      bottom 8 times, 1.2 s apart.
   2. Each comment card is an element whose `componentkey` holds `activity:<19-digit post id>` and whose `innerText`
      (whitespace collapsed) ends with `Follow <their comment>`: match `/Follow (LOI|model|Finance)$/` and read the id.
@@ -153,19 +152,19 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 - *Trigger:* you need the people you and someone share ("N mutual connections"), or every 2nd-degree person tied to
   a firm, for any "who do I know at X" question.
-- *Discrimination:* the mutuals link's `href` carries `connectionOf=<urn>` in a query string, and the Claude in Chrome
-  JS tool blanks results that hold query strings (the result came back `[BLOCKED: Base64 encoded data]`), so never
+- *Discrimination:* the mutuals link's `href` carries `connectionOf=<urn>` in a query string, and some browser-automation
+  JS tools blank results that hold query strings (the result came back `[BLOCKED: Base64 encoded data]`), so never
   return the URL; click the link in the page instead. The page number is a query param too: change it in-page with
   `new URL(location.href)`, never by typing a URL. A people search for the firm's name also returns other companies
   that share a word (a search for Acme Partners also brings up Acme Health): judge each card by its "<Role> at <Firm>" snippet.
 - *Action:*
-  1. Open the profile in a Claude in Chrome tab, wait ~2.5 s, then
+  1. Open the profile in a browser tab, wait ~2.5 s, then
      `[...document.querySelectorAll('a')].find(a=>/mutual/i.test(a.innerText)).click()`; the text says the count
      ("Ana, Ben and 50 other mutual connections" = 52).
   2. Each results page holds 10. Read names with a JS extractor over `document.querySelector('main').innerText` split
      into trimmed lines: a line ending `• 1st` (or followed by the line `• 1st`) is a name, the next line its headline.
      Next page: `const u=new URL(location.href); u.searchParams.set('page','2'); location.href=u.toString()`, then a
-     second call that waits ~4 s and extracts. Batch every page in one `browser_batch`; keep each result short (a
+     second call that waits ~4 s and extracts. Batch every page in one call; keep each result short (a
      long one comes back `[TRUNCATED]`: re-read that page with names only).
   3. People tied to a firm, 2nd degree: navigate to
      `https://www.linkedin.com/search/results/people/?keywords=<Firm>&network=%5B%22S%22%5D`; per card read the name
@@ -175,7 +174,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
   4. Profile slugs: `[...new Set([...document.querySelectorAll('main a[href*="/in/"]')].map(a=>(a.innerText.trim()
      .split('\n')[0])+' '+a.href.split('?')[0].replace('https://www.linkedin.com/in/','')))]` (strip the query string
      in-page so the result passes).
-  5. Close the tab when done (`tabs_close_mcp`).
+  5. Close the tab when done.
 
 ## Reading a whole profile, team page or feed
 
@@ -198,7 +197,7 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
      scroll every element whose `scrollHeight > clientHeight` with `overflowY` auto or scroll, and click the feed's
      "Show more results" button) until `main`'s length stops changing 4 checks in a row, then count the
      `Feed post` markers and read the oldest post's age; report "all N posts, back to <age>".
-  4. Results: the Claude in Chrome JS tool cuts any single string over about 1,000 characters to `[TRUNCATED]`;
+  4. Results: a browser-automation JS tool may cut any single string over about 1,000 characters to `[TRUNCATED]`;
      return an array of short strings (one per line or card) instead of one long text.
   5. Linking a person found by name: people search `keywords=<name> <employer>`, then confirm the employer on the
      card's headline or snippet, or on the first entry of their `/details/experience/` (a card can show a headline
@@ -208,11 +207,11 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
      when the list's OWN overflow container scrolls, not the window (a partner's Companies tab: 10 → 21). Scroll every
      element whose `scrollHeight > clientHeight` and whose `overflowY` is auto or scroll, until the item count stops
      changing 4 checks in a row. Top Voices lines are followed by the sidebar's "More profiles for you": cut the text
-     at that line, or sidebar people read as his follows.
+     at that line, or sidebar people read as the person's follows.
   7. **Activity has three tabs; read all of them.** `recent-activity/all/` can say "Nothing to see for now" while
-     Comments and Reactions hold a year of items (a hiring manager: no posts, 11 comments, 18 reactions). Each
+     Comments and Reactions hold a year of items (for example: no posts, 11 comments, 18 reactions). Each
      reaction card starts with "<Name> likes this"; read its author, age and first long line.
-     `all/` holds only the person's OWN posts and reposts, never their comments (a nonprofit director: 81 posts in
+     `all/` holds only the person's OWN posts and reposts, never their comments (one profile: 81 posts in
      `all/`, their 20 comments only on `comments/`). Each comment card's text holds the post's author headline first,
      then the person's own comment under their name: split the card at their name line to read what they wrote.
   8. **A company's Posts tab: read it under both sorts.** The "Sort by: Top" control opens a Top / Recent menu
@@ -227,8 +226,8 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
 
 - *Trigger:* a link check (a PDF's links, a letter's proof links) reaches a `linkedin.com` address.
 - *Discrimination:* plain `curl` gets 403 or 999 from LinkedIn, and a `/pulse/` article can answer "Just a moment…":
-  that is LinkedIn refusing scripts, not a dead page; a `/posts/` link often answers 200 signed out.
-- *Action:* open it in Claude in Chrome, signed in, wait for the tab title (read it with `tabs_context_mcp`, since a
+  that is LinkedIn refusing scripts, not a dead page; a `/posts/` link often answers 200 signed out. A browser profile that is not signed in to LinkedIn gets the "Sign Up" wall even on a profile page; that is not a read either.
+- *Action:* open it in a browser signed in to LinkedIn, wait for the tab title (read it from the browser's tab list, since a
   script run during the load can fail with "navigated to a different domain"), and count it live when the title is
   the post or article's own; close the tab.
 
@@ -242,13 +241,13 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
   account-automation tools (HeyReach, Postiv) that work without LinkedIn's approval and risk a ban. LinkedIn gives
   connection data only to partners it approves (third-party guides; not confirmed on LinkedIn's own pages). Re-check
   the registry before answering: this changes.
-- *Action:* answer that no connector reads the user's network, then give the two routes that work today: (1) Claude in
-  Chrome signed in as the user (this skill; their Connections page sorted by "Recently added"); (2) their LinkedIn Data Export:
+- *Action:* answer that no connector reads the user's network, then give the two routes that work today: (1) a browser
+  signed in as the user (this skill; their Connections page sorted by "Recently added"); (2) their Data Export:
   `Connections.csv` has a `Connected On` column.
 
 ## Debugging workflow
 
-1. Test JS from the shell against the real tab — this is byte-identical to what an automation tool's run-JavaScript action does:
+1. Test JS from the shell against the real tab — this is the same call an automation tool's run-JavaScript action makes in Chrome:
    ```applescript
    tell application "Google Chrome"
      repeat with w in windows
@@ -263,4 +262,5 @@ Posts on `all/` may carry no id at all in the markup; then cite the profile's Fe
    (Find the tab by URL substring — "active tab of front window" silently probes whatever tab the user switched to.)
 2. When the value is wrong, don't guess — enumerate: dump all candidate elements with alt/href/absolute-Y/closest-section and identify which one is the top card *on this render*.
 3. Test on **at least two different profiles** and on **fresh loads** before declaring a selector fixed.
+4. If the scraper runs inside an automation tool, do the final verification through that tool itself, since it may process the script text and pick the front browser differently than the shell does.
 
